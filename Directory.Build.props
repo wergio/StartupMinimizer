@@ -1,0 +1,25 @@
+﻿<Project>
+
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- Embedded symbols: publishing must produce a single file to copy around. -->
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <Product>StartupMinimizer</Product>
+    <!-- Release builds override it with the tag: tools\publish.ps1 -Version 1.2.0 -->
+    <Version>1.0.0</Version>
+    <Authors>Daniele Vergini</Authors>
+    <Copyright>Copyright (c) 2026 Daniele Vergini</Copyright>
+    <Description>Minimizes the windows of the programs that start with Windows</Description>
+    <RepositoryUrl>https://github.com/wergio/StartupMinimizer</RepositoryUrl>
+    <!-- Keep ProductVersion equal to Version, without a "+commit" suffix: it is shown to the user. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+</Project>

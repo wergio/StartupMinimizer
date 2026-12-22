@@ -1,0 +1,14 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The core: all the decision logic, no reference to Windows.
+    The target framework is deliberately not the Windows-specific one, so that the compiler
+    itself prevents shell code from ending up in here.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>StartupMinimizer.Core</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+</Project>

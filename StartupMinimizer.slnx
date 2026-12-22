@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/StartupMinimizer.Core/StartupMinimizer.Core.csproj" />
+    <Project Path="src/StartupMinimizer.Shell/StartupMinimizer.Shell.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/StartupMinimizer.Core.Tests/StartupMinimizer.Core.Tests.csproj" />
+  </Folder>
+</Solution>

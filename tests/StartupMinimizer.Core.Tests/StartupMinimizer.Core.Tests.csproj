@@ -1,0 +1,29 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>StartupMinimizer.Core.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <!--
+    The test project references the core alone and targets a framework that is not
+    Windows-specific: that way the tests cannot accidentally pick up the dependency on the
+    operating system that the core is meant not to have.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\StartupMinimizer.Core\StartupMinimizer.Core.csproj" />
+  </ItemGroup>
+
+</Project>

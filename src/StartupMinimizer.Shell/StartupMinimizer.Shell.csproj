@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The shell: everything that touches the operating system, the disk and the UI. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>StartupMinimizer</AssemblyName>
+    <RootNamespace>StartupMinimizer.Shell</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <!-- Required by the code LibraryImport generates; nothing here is unsafe by hand. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationIcon>Assets\Watching.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <!--
+    Single file, framework-dependent, ReadyToRun: the application has to be listening before
+    the programs of the logon open their windows, and JIT compilation is the delay to avoid.
+  -->
+  <PropertyGroup>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+    <!-- Run on a newer .NET major when 10 is not installed. -->
+    <RollForward>Major</RollForward>
+    <PublishSingleFile>true</PublishSingleFile>
+    <PublishReadyToRun>true</PublishReadyToRun>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\*.ico" LogicalName="%(Filename)%(Extension)" />
+    <ProjectReference Include="..\StartupMinimizer.Core\StartupMinimizer.Core.csproj" />
+  </ItemGroup>
+
+</Project>
