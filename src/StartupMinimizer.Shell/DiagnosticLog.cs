@@ -11,7 +11,7 @@ internal sealed class DiagnosticLog : IDisposable
 {
     private readonly Dictionary<WindowHandle, (MinimizeOutcome Outcome, int Attempts)> written = [];
 
-    /// <summary>The watch and the notification area write from two threads.</summary>
+    /// <summary>The watch, the notification area and whoever waits for a program write from their own threads.</summary>
     private readonly Lock writing = new();
 
     private StreamWriter? writer;
@@ -81,13 +81,19 @@ internal sealed class DiagnosticLog : IDisposable
 
     public void Dispose()
     {
-        try
+        lock (writing)
         {
-            writer?.Dispose();
-        }
-        catch (IOException)
-        {
-            // The last line of a file nobody can write to any more.
+            try
+            {
+                writer?.Dispose();
+            }
+            catch (IOException)
+            {
+                // The last line of a file nobody can write to any more.
+            }
+
+            // A thread still waiting for a program may have something to say later.
+            writer = null;
         }
     }
 }

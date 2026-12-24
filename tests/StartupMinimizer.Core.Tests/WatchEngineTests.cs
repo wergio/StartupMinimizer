@@ -42,7 +42,7 @@ public sealed class WatchEngineTests
         desktop.Pass(15, engine);
         desktop.Open(Mail);
         Assert.False(engine.State.SawTheLogon);
-        desktop.Pass(25, engine);
+        desktop.Pass(91, engine);
         Assert.True(engine.State.SawTheLogon);
 
         using var idle = Engine(Array.Empty<string>());
@@ -118,6 +118,89 @@ public sealed class WatchEngineTests
     }
 
     [Fact]
+    public void KeepsDownItsWindowsWellAfterAProgramHasSettled()
+    {
+        using var engine = Engine(Mail);
+        var window = desktop.Open(Mail);
+
+        desktop.Pass(60, engine);
+        var later = desktop.Open(Mail);
+        desktop.Restore(window);
+        desktop.Pass(1, engine);
+
+        Assert.True(desktop.IsMinimized(window));
+        Assert.False(desktop.IsMinimized(later));
+    }
+
+    [Fact]
+    public void LeavesToTheUserAWindowReopenedAfterItsProgramHasSettled()
+    {
+        using var engine = Engine(Mail);
+        var window = desktop.Open(Mail);
+
+        desktop.Pass(60, engine);
+        desktop.RestoreByHand(window);
+        desktop.Pass(20, engine);
+
+        Assert.False(desktop.IsMinimized(window));
+    }
+
+    [Fact]
+    public void MakesWindowsOpenMaximizedOnlyWhereItIsWantedAndPossible()
+    {
+        using var engine = Engine(Program(Mail), Program(Chat) with { OpensMaximized = false });
+
+        var wanted = desktop.Open(Mail);
+        desktop.Open(Chat);
+        desktop.Open(Other);
+        desktop.Open(Mail, adjusted: window => window with { CanBeMaximized = false });
+        desktop.Open(Mail, adjusted: window => window with { IsPlaceholder = true });
+        desktop.Open(Mail, adjusted: window => window with { IsMinimized = true });
+        desktop.Pass(5, engine);
+
+        Assert.Equal([wanted], desktop.MadeToOpenMaximized);
+    }
+
+    [Fact]
+    public void TryingItNowMakesWindowsOpenMaximizedToo()
+    {
+        var mail = desktop.Open(Mail);
+        desktop.Open(Chat);
+
+        TestPass.Run(desktop, [Program(Mail), Program(Chat) with { OpensMaximized = false }]);
+
+        Assert.Equal([mail], desktop.MadeToOpenMaximized);
+    }
+
+    [Fact]
+    public void KnowsWhenItWillBeOver()
+    {
+        using var engine = Engine(Mail, Chat);
+        var deadline = desktop.SessionLogonTime + TimeSpan.FromSeconds(180);
+
+        var mail = desktop.Open(Mail);
+        Assert.Equal(deadline, engine.State.EndsAt);
+
+        desktop.Pass(10, engine);
+        desktop.Open(Chat);
+        var ends = desktop.Now + WatchEngine.KeptDownFor;
+        desktop.Pass(30, engine);
+        Assert.Equal(ends, engine.State.EndsAt);
+
+        // Put off by a window that comes back up.
+        desktop.Restore(mail);
+        desktop.Pass(0.5, engine);
+        ends = desktop.Now + WatchEngine.KeptDownFor;
+        Assert.Equal(ends, engine.State.EndsAt);
+
+        desktop.Pass(89.5, engine);
+        Assert.False(engine.IsOver);
+        desktop.Pass(0.5, engine);
+        Assert.True(engine.IsOver);
+        Assert.Equal(ends, desktop.Now);
+    }
+
+    [Fact]
     public void InsistsWithAProgramTooBusyToObey()
     {
         desktop.IsBusy = true;
@@ -185,6 +268,35 @@ public sealed class WatchEngineTests
     }
 
     [Fact]
+    public void WaitsForTheWindowBehindAPlaceholderHoweverLongItTakes()
+    {
+        using var engine = Engine(Mail);
+
+        var placeholder = desktop.Open(Mail, adjusted: window => window with { IsPlaceholder = true });
+        Assert.True(desktop.IsMinimized(placeholder));
+
+        desktop.Pass(45, engine);
+        Assert.False(engine.IsOver);
+        Assert.Empty(engine.StillAwaited);
+        Assert.True(desktop.IsMinimized(desktop.Open(Mail)));
+
+        // From here on it is a program like any other.
+        desktop.Pass(91, engine);
+        Assert.True(engine.IsOver);
+    }
+
+    [Fact]
+    public void DoesNotWaitForeverBehindAPlaceholder()
+    {
+        using var engine = Engine(Mail);
+
+        desktop.Open(Mail, adjusted: window => window with { IsPlaceholder = true });
+        desktop.Pass(178, engine);
+
+        Assert.True(engine.IsOver);
+    }
+
+    [Fact]
     public void LeavesAloneWhatTheUserOpensOnceAProgramHasSettled()
     {
         using var engine = Engine(Mail, Chat);
@@ -207,7 +319,7 @@ public sealed class WatchEngineTests
         Assert.Equal(["chat"], engine.StillAwaited.Select(program => program.Name));
         Assert.True(desktop.IsMinimized(desktop.Open(Chat)));
 
-        desktop.Pass(19, engine);
+        desktop.Pass(89, engine);
         Assert.False(engine.IsOver);
 
         desktop.Pass(2, engine);
@@ -235,7 +347,7 @@ public sealed class WatchEngineTests
         using var engine = Engine(Program(Mail), Program(Chat, isExpected: false));
 
         desktop.Open(Mail);
-        desktop.Pass(21, engine);
+        desktop.Pass(91, engine);
 
         Assert.True(engine.IsOver);
     }

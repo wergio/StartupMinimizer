@@ -13,13 +13,21 @@ namespace StartupMinimizer.Core;
 /// the desktop instead of taking it away.
 /// </param>
 /// <param name="IsMinimized">Whether it is already minimized.</param>
+/// <param name="IsPlaceholder">
+/// Whether it has no room for anything but a title bar. Programs written in Delphi (Navicat is
+/// one) hold their place on the taskbar with a window like this while they load, and their real
+/// window comes later.
+/// </param>
+/// <param name="CanBeMaximized">Whether it is made to fill the screen: a splash screen is not.</param>
 public sealed record ObservedWindow(
     WindowHandle Handle,
     WindowIdentity Identity,
     bool IsVisible,
     bool IsDialog,
     bool HasTaskbarButton,
-    bool IsMinimized)
+    bool IsMinimized,
+    bool IsPlaceholder = false,
+    bool CanBeMaximized = false)
 {
     /// <summary>Whether it is a window this application may minimize at all.</summary>
     public bool IsEligible => IsVisible && !IsDialog && HasTaskbarButton;

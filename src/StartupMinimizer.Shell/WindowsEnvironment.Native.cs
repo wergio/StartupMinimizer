@@ -7,10 +7,22 @@ internal sealed partial class WindowsEnvironment
 {
     private const uint GetWindowOwner = 4;
     private const int ShowWindowMinimize = 6;
+    private const int ShowWindowMinimizedNoActivate = 7;
+    private const uint PlacementRestoresMaximized = 0x0002;
+    private const int Style = -16;
+    private const nint StyleMaximizeBox = 0x00010000;
     private const int ExtendedStyle = -20;
     private const nint ExtendedStyleAppWindow = 0x00040000;
     private const nint ExtendedStyleToolWindow = 0x00000080;
     private const uint AncestorRoot = 2;
+
+    /// <summary>Both coordinates of where Windows keeps minimized windows.</summary>
+    private const int MinimizedPlace = -32000;
+
+    // SWP_NOSIZE, SWP_NOZORDER, SWP_NOACTIVATE and SWP_NOSENDCHANGING.
+    private const uint OnlyMoveWithoutAsking = 0x0001 | 0x0004 | 0x0010 | 0x0400;
+    private const int MinimumWindowHeight = 29;
+    private const int MinimizedWindowHeight = 58;
     private const uint EventObjectShown = 0x8002;
     private const uint OutOfContext = 0x0000;
     private const uint SkipOwnProcess = 0x0002;
@@ -74,6 +86,25 @@ internal sealed partial class WindowsEnvironment
     private static partial bool IsIconic(nint window);
 
     [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetWindowPlacement(nint window, ref Placement placement);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetWindowPlacement(nint window, ref Placement placement);
+
+    [LibraryImport("user32.dll")]
+    private static partial int GetSystemMetrics(int index);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetWindowRect(nint window, out Rectangle rectangle);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+
+    [LibraryImport("user32.dll")]
     private static partial nint GetWindow(nint window, uint relation);
 
     [LibraryImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
@@ -124,6 +155,32 @@ internal sealed partial class WindowsEnvironment
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetLastInputInfo(ref LastInput input);
+
+    /// <summary>WINDOWPLACEMENT, with its points and its rectangle spelled out.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Placement
+    {
+        public uint Size;
+        public uint Flags;
+        public uint ShowCommand;
+        public int MinimizedX;
+        public int MinimizedY;
+        public int MaximizedX;
+        public int MaximizedY;
+        public int NormalLeft;
+        public int NormalTop;
+        public int NormalRight;
+        public int NormalBottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Rectangle
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct LastInput

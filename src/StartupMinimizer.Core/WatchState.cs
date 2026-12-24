@@ -6,7 +6,8 @@ namespace StartupMinimizer.Core;
 /// Whether it looked for long enough, and to the end, to say who opened no window.
 /// </param>
 /// <param name="StillAwaited">The names of the programs that have not opened a window yet.</param>
-public sealed record WatchState(bool IsOver, bool SawTheLogon, IReadOnlyList<string> StillAwaited)
+/// <param name="EndsAt">When it will be over, if nothing else happens until then.</param>
+public sealed record WatchState(bool IsOver, bool SawTheLogon, IReadOnlyList<string> StillAwaited, DateTimeOffset EndsAt)
 {
     public bool IsWatching => !IsOver;
 }

@@ -22,6 +22,11 @@ internal sealed partial class WindowsEnvironment : IWindowsEnvironment, IDisposa
     /// </summary>
     private readonly WinEventCallback onWindowShown;
 
+    /// <summary>Longer than a program that is not busy takes to answer.</summary>
+    private static readonly TimeSpan BetweenLooks = TimeSpan.FromMilliseconds(150);
+
+    private const int LooksForAnAnswer = 20;
+
     private readonly Lazy<DateTimeOffset> sessionLogonTime;
 
     /// <summary>The windows that have been told to minimize and have not answered yet.</summary>
@@ -64,6 +69,18 @@ internal sealed partial class WindowsEnvironment : IWindowsEnvironment, IDisposa
         }
     }
 
+    /// <summary>
+    /// A window was minimized only in name, and is about to be taken off the screen. Raised on a
+    /// thread of its own.
+    /// </summary>
+    public event Action<WindowHandle>? LeftOnScreen;
+
+    /// <summary>
+    /// A minimized window that would have opened smaller will fill the screen. Raised on a thread
+    /// of its own.
+    /// </summary>
+    public event Action<WindowHandle>? MadeToOpenMaximized;
+
     public DateTimeOffset Now => DateTimeOffset.Now;
 
     public DateTimeOffset SessionLogonTime => sessionLogonTime.Value;
@@ -103,23 +120,88 @@ internal sealed partial class WindowsEnvironment : IWindowsEnvironment, IDisposa
     /// as 3 seconds instead of 40 milliseconds. Since the answer may take long, or never come,
     /// it is waited for on a thread of its own, one at most for each window.
     /// </remarks>
-    public void Minimize(WindowHandle window)
+    public void Minimize(WindowHandle window, bool opensMaximized)
     {
         if (!beingMinimized.TryAdd(window.Value, true))
         {
             return;
         }
 
-        new Thread(() =>
+        var hasAnswered = new ManualResetEventSlim();
+
+        InBackground("Minimize", () =>
         {
             _ = ShowWindow(window.Value, ShowWindowMinimize);
+
+            if (opensMaximized)
+            {
+                MakeOpenMaximized(window);
+            }
+
             beingMinimized.TryRemove(window.Value, out _);
-        })
-        {
-            IsBackground = true,
-            Name = "Minimize",
-        }.Start();
+            hasAnswered.Set();
+        });
+
+        InBackground("Take off the screen", () => TakeOffTheScreen(window, hasAnswered));
     }
+
+    /// <remarks>
+    /// Windows marks a window as minimized at once, but moves it away only when its program
+    /// answers: one busy loading, as WhatsApp is for long, leaves it in full view in the meantime.
+    /// The move left pending can be made from here, to the very place where Windows keeps minimized
+    /// windows, as long as the program is not asked for its opinion first.
+    /// </remarks>
+    private void TakeOffTheScreen(WindowHandle window, ManualResetEventSlim hasAnswered)
+    {
+        for (var look = 0; look < LooksForAnAnswer; look++)
+        {
+            if (hasAnswered.Wait(BetweenLooks))
+            {
+                return;
+            }
+
+            if (IsIconic(window.Value) && GetWindowRect(window.Value, out var place) && place.Left > MinimizedPlace / 2)
+            {
+                LeftOnScreen?.Invoke(window);
+
+                // Looked at again, because moving a window just put back up would lose it.
+                if (IsIconic(window.Value))
+                {
+                    _ = SetWindowPos(window.Value, 0, MinimizedPlace, MinimizedPlace, 0, 0, OnlyMoveWithoutAsking);
+                }
+
+                return;
+            }
+        }
+    }
+
+    /// <remarks>
+    /// Every minimized window remembers whether it was maximized, and that is all that changes: it
+    /// stays minimized, and the size it has when not maximized stays the one it had.
+    /// </remarks>
+    private void MakeOpenMaximized(WindowHandle window)
+    {
+        var placement = new Placement { Size = (uint)Marshal.SizeOf<Placement>() };
+
+        // Somebody may have put it back up in the meantime.
+        if (!IsIconic(window.Value)
+            || !GetWindowPlacement(window.Value, ref placement)
+            || (placement.Flags & PlacementRestoresMaximized) != 0)
+        {
+            return;
+        }
+
+        placement.Flags = PlacementRestoresMaximized;
+        placement.ShowCommand = ShowWindowMinimizedNoActivate;
+
+        if (SetWindowPlacement(window.Value, ref placement))
+        {
+            MadeToOpenMaximized?.Invoke(window);
+        }
+    }
+
+    private static void InBackground(string name, ThreadStart work) =>
+        new Thread(work) { IsBackground = true, Name = name }.Start();
 
     public bool IsElevated(WindowHandle window)
     {
@@ -196,7 +278,22 @@ internal sealed partial class WindowsEnvironment : IWindowsEnvironment, IDisposa
             // not make a dialog of it.
             IsDialog: owner != 0 && IsWindowVisible(owner),
             HasTaskbarButton(window, owner),
-            IsIconic(window));
+            IsIconic(window),
+            IsPlaceholder: isVisible && IsPlaceholder(window),
+            CanBeMaximized: (GetWindowLongPtr(window, Style) & StyleMaximizeBox) != 0);
+    }
+
+    /// <remarks>
+    /// Judged by the size it has when it is not minimized. Such a window is born with no size at
+    /// all, but once minimized it says it has the one of a title bar.
+    /// </remarks>
+    private static bool IsPlaceholder(nint window)
+    {
+        var placement = new Placement { Size = (uint)Marshal.SizeOf<Placement>() };
+
+        return GetWindowPlacement(window, ref placement)
+            && placement.NormalBottom - placement.NormalTop
+                <= Math.Max(GetSystemMetrics(MinimumWindowHeight), GetSystemMetrics(MinimizedWindowHeight));
     }
 
     /// <summary>The rule the taskbar itself applies.</summary>

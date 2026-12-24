@@ -153,7 +153,9 @@ internal sealed class NotificationArea : ApplicationContext
         var state = watch.State;
 
         icon.Icon = state.IsWatching ? watchingIcon : idleIcon;
-        icon.Text = UiText.Tooltip(state);
+
+        // Said only when it is what is going to happen.
+        icon.Text = UiText.Tooltip(state, leavesByItself && settingsForm is null ? state.EndsAt - environment.Now : null);
     }
 
     /// <summary>

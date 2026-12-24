@@ -1,3 +1,4 @@
+using System.Windows.Forms.VisualStyles;
 using StartupMinimizer.Core;
 
 namespace StartupMinimizer.Shell;
@@ -5,6 +6,10 @@ namespace StartupMinimizer.Shell;
 /// <summary>Where the user chooses which of the programs that start by themselves to minimize.</summary>
 internal sealed class SettingsForm : ScaledForm
 {
+    private const int MaximizeCell = 1;
+    private const int NowCell = 4;
+    private const int WindowsCell = 5;
+
     private readonly WindowsEnvironment environment;
     private readonly Func<Settings, IReadOnlyList<StartupEntry>, bool> save;
     private readonly Func<IReadOnlyList<StartupEntry>, IReadOnlyCollection<WindowIdentity>, Settings> remember;
@@ -26,6 +31,7 @@ internal sealed class SettingsForm : ScaledForm
         MultiSelect = false,
         ShowItemToolTips = true,
         HideSelection = false,
+        OwnerDraw = true,
     };
 
     private readonly CheckBox showSecondary = new() { AutoSize = true };
@@ -62,6 +68,9 @@ internal sealed class SettingsForm : ScaledForm
 
     private bool isFilling;
 
+    /// <summary>Whether the last thing done to the list was a click on the box for full screen.</summary>
+    private bool clickedOnMaximize;
+
     public SettingsForm(
         Settings settings,
         WindowsEnvironment environment,
@@ -76,16 +85,21 @@ internal sealed class SettingsForm : ScaledForm
 
         Text = UiText.ProductAndVersion;
         Icon = EmbeddedIcon.LoadForWindow();
-        ClientSize = Scaled(1040, 670);
-        MinimumSize = Scaled(680, 440);
+        ClientSize = Scaled(1190, 670);
+        MinimumSize = Scaled(860, 440);
         StartPosition = FormStartPosition.CenterScreen;
 
         AddColumn(() => UiText.ProgramColumn, 270);
+        AddColumn(() => UiText.MaximizeColumn, 150, HorizontalAlignment.Center);
         AddColumn(() => UiText.SourceColumn, 180);
         AddColumn(() => UiText.StateColumn, 230);
         AddColumn(() => UiText.NowColumn, 195);
         AddColumn(() => UiText.WindowsColumn, 110, HorizontalAlignment.Right);
         list.ItemCheck += OnItemCheck;
+        list.MouseDown += OnListMouseDown;
+        list.KeyDown += (_, _) => clickedOnMaximize = false;
+        list.DrawColumnHeader += (_, e) => e.DrawDefault = true;
+        list.DrawSubItem += OnDrawSubItem;
         list.SelectedIndexChanged += (_, _) => ShowWhetherItCanBeRemoved();
 
         startsAtLogon.Checked = settings.StartsAtLogon;
@@ -174,9 +188,8 @@ internal sealed class SettingsForm : ScaledForm
         Control[] rows =
         [
             AlignedRow(NewLabel(() => UiText.Instructions)),
-            AlignedRow(NewLabel(() => UiText.Filter), filter, clearFilter, shownCount),
+            AlignedRow(NewLabel(() => UiText.Filter), filter, clearFilter, shownCount, Saying(showSecondary, () => UiText.ShowSecondary)),
             list,
-            AlignedRow(Saying(showSecondary, () => UiText.ShowSecondary)),
             AlignedRow(NewLabel(() => UiText.ByHand), add, Saying(Fitted(remove), () => UiText.RemoveProgram)),
             AlignedRow(NewButton(() => UiText.TestNow, TestNow), status),
             AlignedRow(Saying(startsAtLogon, () => UiText.StartsAtLogon)),
@@ -289,6 +302,7 @@ internal sealed class SettingsForm : ScaledForm
             list.Items.Add(new ListViewItem(
             [
                 name,
+                MaximizeText(row),
                 row.Entry is { } entry ? UiText.SourceName(entry.Source)
                     : row.Rule is { EntryId: not null } ? UiText.EntryIsGone
                     : UiText.AddedByHand,
@@ -331,8 +345,8 @@ internal sealed class SettingsForm : ScaledForm
         {
             var presence = ProgramPresence.Of(((ProgramListRow)item.Tag!).Identity, windows, processes);
 
-            Write(item.SubItems[3], UiText.Now(presence));
-            Write(item.SubItems[4], CountOf(presence));
+            Write(item.SubItems[NowCell], UiText.Now(presence));
+            Write(item.SubItems[WindowsCell], CountOf(presence));
         }
 
         // Written only when different, or the list would flicker once a second.
@@ -373,6 +387,13 @@ internal sealed class SettingsForm : ScaledForm
             return;
         }
 
+        // Two quick clicks on the other box would reach this one too.
+        if (clickedOnMaximize)
+        {
+            e.NewValue = e.CurrentValue;
+            return;
+        }
+
         var chosen = e.NewValue == CheckState.Checked;
 
         if (chosen && !row.CanBeChosen)
@@ -396,6 +417,72 @@ internal sealed class SettingsForm : ScaledForm
     {
         rows[rows.IndexOf(row)] = edited;
         item.Tag = edited;
+        item.SubItems[MaximizeCell].Text = MaximizeText(edited);
+    }
+
+    /// <summary>What a screen reader says of the box; nothing where there is no box.</summary>
+    private static string MaximizeText(ProgramListRow row) =>
+        !row.IsChosen ? string.Empty : row.Rule!.OpensMaximized ? UiText.Yes : UiText.No;
+
+    private bool IsOnMaximizeCell(Point point) =>
+        list.HitTest(point) is { Item: { } item, SubItem: { } cell } && item.SubItems.IndexOf(cell) == MaximizeCell;
+
+    private void OnListMouseDown(object? sender, MouseEventArgs e)
+    {
+        clickedOnMaximize = IsOnMaximizeCell(e.Location);
+
+        if (clickedOnMaximize
+            && e.Button == MouseButtons.Left
+            && list.HitTest(e.Location).Item is { Tag: ProgramListRow { IsChosen: true, Rule: { } rule } row } item)
+        {
+            Replace(row, row with { Rule = rule with { OpensMaximized = !rule.OpensMaximized } }, item);
+        }
+    }
+
+    /// <summary>
+    /// A list has boxes of its own in the first column only: these are drawn here. The texts are as
+    /// well, because a list drawn even in part from outside forgets the color of its lines.
+    /// </summary>
+    private void OnDrawSubItem(object? sender, DrawListViewSubItemEventArgs e)
+    {
+        if (e.ColumnIndex == 0 || e.Item is not { Tag: ProgramListRow row } item)
+        {
+            e.DrawDefault = true;
+            return;
+        }
+
+        var background = !item.Selected ? SystemBrushes.Window : list.Focused ? SystemBrushes.Highlight : SystemBrushes.Control;
+        e.Graphics.FillRectangle(background, e.Bounds);
+
+        if (e.ColumnIndex != MaximizeCell)
+        {
+            var side = LogicalToDeviceUnits(4);
+            var alignment = list.Columns[e.ColumnIndex].TextAlign == HorizontalAlignment.Right ? TextFormatFlags.Right : TextFormatFlags.Left;
+
+            TextRenderer.DrawText(
+                e.Graphics,
+                e.SubItem?.Text,
+                list.Font,
+                Rectangle.Inflate(e.Bounds, -side, 0),
+                item.Selected && list.Focused ? SystemColors.HighlightText : item.ForeColor,
+                alignment | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis
+                    | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+
+            return;
+        }
+
+        if (row is not { IsChosen: true, Rule: { } rule })
+        {
+            return;
+        }
+
+        var state = rule.OpensMaximized ? CheckBoxState.CheckedNormal : CheckBoxState.UncheckedNormal;
+        var size = CheckBoxRenderer.GetGlyphSize(e.Graphics, state);
+
+        CheckBoxRenderer.DrawCheckBox(
+            e.Graphics,
+            new Point(e.Bounds.Left + ((e.Bounds.Width - size.Width) / 2), e.Bounds.Top + ((e.Bounds.Height - size.Height) / 2)),
+            state);
     }
 
     private void AddProgram()

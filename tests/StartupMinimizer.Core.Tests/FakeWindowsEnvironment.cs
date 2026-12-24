@@ -24,9 +24,17 @@ internal sealed class FakeWindowsEnvironment : IWindowsEnvironment
 
     public IReadOnlyList<ObservedWindow> TopLevelWindows() => [.. windows.Values];
 
-    public void Minimize(WindowHandle window)
+    /// <summary>The windows that will fill the screen when put back up.</summary>
+    public HashSet<WindowHandle> MadeToOpenMaximized { get; } = [];
+
+    public void Minimize(WindowHandle window, bool opensMaximized)
     {
         Commands.Add(window);
+
+        if (opensMaximized)
+        {
+            MadeToOpenMaximized.Add(window);
+        }
 
         if (!elevated.Contains(window) && !IsBusy)
         {
@@ -43,7 +51,7 @@ internal sealed class FakeWindowsEnvironment : IWindowsEnvironment
         Func<ObservedWindow, ObservedWindow>? adjusted = null)
     {
         var handle = new WindowHandle(windows.Count + 1);
-        var window = new ObservedWindow(handle, new WindowIdentity(program), true, false, true, false);
+        var window = new ObservedWindow(handle, new WindowIdentity(program), true, false, true, false, CanBeMaximized: true);
         windows[handle] = adjusted?.Invoke(window) ?? window;
 
         if (isElevated)

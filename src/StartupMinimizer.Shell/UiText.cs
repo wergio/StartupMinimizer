@@ -35,6 +35,9 @@ internal static class UiText
         "Spunta i programmi che, all'accesso a Windows, devono partire con la finestra ridotta a icona.",
         "Tick the programs that should start with their window minimized when you sign in to Windows.");
     public static string ProgramColumn => Say("Programma", "Program");
+    public static string MaximizeColumn => Say("Forza schermo intero", "Force full screen");
+    public static string Yes => Say("Sì", "Yes");
+    public static string No => Say("No", "No");
     public static string SourceColumn => Say("Avviato da", "Started by");
     public static string StateColumn => Say("Stato", "Status");
     public static string NowColumn => Say("Situazione attuale", "Right now");
@@ -45,8 +48,8 @@ internal static class UiText
         "&Mostra anche servizi, programmi senza finestre e voci disattivate",
         "Also s&how services, programs without windows and disabled entries");
     public static string StartsAtLogon => Say(
-        "&Avvia StartupMinimizer all'accesso a Windows",
-        "Start StartupMinimizer &when you sign in to Windows");
+        "&Avvia StartupMinimizer all'accesso a Windows (indispensabile per il funzionamento del programma)",
+        "Start StartupMinimizer &when you sign in to Windows (required for the program to work)");
     public static string LongestWatch => Say(
         "&Durata massima sorveglianza dopo l'accesso (secondi):",
         "&Maximum watch time after sign-in (seconds):");
@@ -204,19 +207,30 @@ internal static class UiText
             $"{(names.Count == 1 ? "This now starts by itself too" : "These now start by themselves too")}: {list}.\nClick here to choose whether to minimize.");
     }
 
+    /// <param name="state">How the watch is going.</param>
+    /// <param name="closesIn">In how long the application closes by itself, if it does.</param>
     /// <remarks>Windows cuts it at 127 characters.</remarks>
-    public static string Tooltip(WatchState state)
+    public static string Tooltip(WatchState state, TimeSpan? closesIn)
     {
         var text = state switch
         {
             { IsOver: true } => Say("in attesa del prossimo accesso", "waiting for the next sign-in"),
-            { StillAwaited: [] } => Say("ultimi controlli", "last checks"),
+            { StillAwaited: [] } => Say("ultimi controlli", "last checks") + (closesIn is { } time ? ClosesIn(time) : string.Empty),
             _ => Say("in attesa di ", "waiting for ") + string.Join(", ", state.StillAwaited),
         };
 
         text = $"{ProductName}: {text}";
 
         return text.Length <= 127 ? text : text[..126] + "…";
+    }
+
+    private static string ClosesIn(TimeSpan time)
+    {
+        var seconds = Math.Max(1, (int)Math.Ceiling(time.TotalSeconds));
+
+        return Say(
+            $", si chiuderà fra {seconds} {(seconds == 1 ? "secondo" : "secondi")}",
+            $", closing in {seconds} {(seconds == 1 ? "second" : "seconds")}");
     }
 
     public static string LogStarted(IWindowsEnvironment environment, LaunchOrigin origin, Settings settings)
@@ -235,6 +249,14 @@ internal static class UiText
 
     public static string LogNotSeen(IReadOnlyList<string> programs) =>
         Say("Non hanno aperto finestre: ", "Opened no window: ") + string.Join(", ", programs) + ".";
+
+    public static string LogMadeToOpenMaximized(WindowHandle window) => Say(
+        $"si riaprirà a schermo intero [{window}]",
+        $"will open full screen [{window}]");
+
+    public static string LogLeftOnScreen(WindowHandle window) => Say(
+        $"il programma è occupato e la finestra è rimasta sullo schermo: tolta [{window}]",
+        $"the program is busy and the window was left on the screen: taken away [{window}]");
 
     public static string LogWindow(WindowOutcome window)
     {

@@ -8,7 +8,10 @@ namespace StartupMinimizer.Core;
 /// program by hand.
 /// </param>
 /// <param name="IsEnabled">Whether its windows are to be minimized.</param>
-public sealed record ProgramRule(string Name, ProgramIdentity Identity, string? EntryId, bool IsEnabled = true)
+/// <param name="OpensMaximized">
+/// Whether they are to fill the screen when they are put back up, as some programs forget to.
+/// </param>
+public sealed record ProgramRule(string Name, ProgramIdentity Identity, string? EntryId, bool IsEnabled = true, bool OpensMaximized = true)
 {
     /// <summary>What to watch, given the rules and what is going to start on this machine.</summary>
     /// <remarks>
@@ -30,7 +33,8 @@ public sealed record ProgramRule(string Name, ProgramIdentity Identity, string? 
             return new WatchedProgram(
                 rule.Name,
                 entry?.Identity ?? rule.Identity,
-                IsExpected: rule.EntryId is null || entry is { IsEnabled: true, IsMissing: false });
+                IsExpected: rule.EntryId is null || entry is { IsEnabled: true, IsMissing: false },
+                rule.OpensMaximized);
         })];
     }
 
@@ -39,6 +43,6 @@ public sealed record ProgramRule(string Name, ProgramIdentity Identity, string? 
     {
         ArgumentNullException.ThrowIfNull(rules);
 
-        return [.. rules.Where(rule => rule.IsEnabled).Select(rule => new WatchedProgram(rule.Name, rule.Identity))];
+        return [.. rules.Where(rule => rule.IsEnabled).Select(rule => new WatchedProgram(rule.Name, rule.Identity, OpensMaximized: rule.OpensMaximized))];
     }
 }

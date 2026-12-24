@@ -21,7 +21,9 @@ public interface IWindowsEnvironment
     IReadOnlyList<ObservedWindow> TopLevelWindows();
 
     /// <summary>Asks for the window to be minimized. Whether it was is seen by looking again.</summary>
-    void Minimize(WindowHandle window);
+    /// <param name="window">The window.</param>
+    /// <param name="opensMaximized">Whether it is to fill the screen when the user puts it back up.</param>
+    void Minimize(WindowHandle window, bool opensMaximized);
 
     /// <summary>Whether the window belongs to a program running as administrator.</summary>
     bool IsElevated(WindowHandle window);

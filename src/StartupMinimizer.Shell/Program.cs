@@ -34,6 +34,8 @@ internal static class Program
         var origin = arguments.Origin;
 
         using var log = new DiagnosticLog(store.FolderPath, starts: watches || origin == LaunchOrigin.System);
+        environment.MadeToOpenMaximized += window => log.Note(UiText.LogMadeToOpenMaximized(window));
+        environment.LeftOnScreen += window => log.Note(UiText.LogLeftOnScreen(window));
         log.Note(UiText.LogStarted(environment, origin, settings));
 
         if (!watches && origin == LaunchOrigin.System)

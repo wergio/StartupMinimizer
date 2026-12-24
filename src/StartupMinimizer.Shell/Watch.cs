@@ -20,7 +20,7 @@ internal sealed class Watch : IDisposable
     private SynchronizationContext? context;
     private WatchEngine? engine;
     private volatile IReadOnlyCollection<WindowIdentity> windowsLeft = [];
-    private volatile WatchState state = new(IsOver: false, SawTheLogon: false, []);
+    private volatile WatchState state = new(IsOver: false, SawTheLogon: false, [], DateTimeOffset.MaxValue);
     private bool isStopped;
 
     public Watch(

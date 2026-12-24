@@ -127,7 +127,7 @@ public sealed partial record Settings
             LongestWatchSeconds,
             StartsAtLogon,
             Language is { } language ? Languages.CodeOf(language) : null,
-            [.. Rules.Select(rule => new RuleDocument(rule.Name, rule.Identity.Key, rule.EntryId, rule.IsEnabled))],
+            [.. Rules.Select(rule => new RuleDocument(rule.Name, rule.Identity.Key, rule.EntryId, rule.IsEnabled, rule.OpensMaximized))],
             [.. KnownEntries],
             [.. AnnouncedEntries],
             [.. SeenWithWindows],
@@ -158,7 +158,7 @@ public sealed partial record Settings
             Language = Languages.FromCode(document.Language),
             Rules = [.. (document.Rules ?? [])
                 .Select(rule => ProgramIdentity.FromKey(rule.Identity) is { } identity
-                    ? new ProgramRule(rule.Name ?? identity.Key, identity, rule.Entry, rule.Enabled)
+                    ? new ProgramRule(rule.Name ?? identity.Key, identity, rule.Entry, rule.Enabled, rule.OpensMaximized ?? true)
                     : null)
                 .OfType<ProgramRule>()],
             KnownEntries = document.KnownEntries ?? [],
@@ -179,7 +179,8 @@ public sealed partial record Settings
         string[]? SeenWithWindows,
         string[]? WithoutWindowsAtLogon);
 
-    internal sealed record RuleDocument(string? Name, string? Identity, string? Entry, bool Enabled);
+    /// <param name="OpensMaximized">Missing in the files written before it could be chosen.</param>
+    internal sealed record RuleDocument(string? Name, string? Identity, string? Entry, bool Enabled, bool? OpensMaximized);
 
     [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
     [JsonSerializable(typeof(Document))]

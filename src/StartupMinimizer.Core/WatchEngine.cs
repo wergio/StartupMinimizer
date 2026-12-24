@@ -8,8 +8,11 @@ namespace StartupMinimizer.Core;
 /// happens on the thread that delivers them.
 /// <para>
 /// Each program is watched until it has <em>settled</em>: some time after the last window it
-/// opened or put back up, what it opens is opened by the user. The watch is over when every program expected at this
-/// logon has settled, or when the longest duration allowed has passed since the logon.
+/// opened or put back up, what it opens is opened by the user. One that has only shown a
+/// placeholder is still loading, however long it takes. The windows already minimized are kept
+/// down for longer than that, because the user putting one back up can be told from the program
+/// doing it. The watch is over when this too is done for every program expected at this logon,
+/// or when the longest duration allowed has passed since the logon.
 /// </para>
 /// </remarks>
 public sealed class WatchEngine : IDisposable
@@ -18,6 +21,12 @@ public sealed class WatchEngine : IDisposable
     /// Long enough to sit through a splash screen and the window that follows it.
     /// </remarks>
     public static readonly TimeSpan SettlesAfter = TimeSpan.FromSeconds(20);
+
+    /// <remarks>
+    /// WhatsApp was seen putting its window back up 18 seconds after it had been minimized, and it
+    /// can take much longer than that to load.
+    /// </remarks>
+    public static readonly TimeSpan KeptDownFor = TimeSpan.FromSeconds(90);
 
     /// <summary>
     /// A watch that ended before this, having perhaps nobody to follow, says nothing about the
@@ -34,6 +43,15 @@ public sealed class WatchEngine : IDisposable
     /// one down, by identity.
     /// </summary>
     private readonly Dictionary<string, DateTimeOffset> lastActivity = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The programs, by identity, that have opened a window that is not a placeholder.</summary>
+    private readonly HashSet<string> opened = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The programs, by identity, that have settled. Having to keep a window of theirs down later
+    /// does not take them back to starting: the new ones are still opened by the user.
+    /// </summary>
+    private readonly HashSet<string> settled = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The program, by identity, of each window dealt with.</summary>
     private readonly Dictionary<WindowHandle, string> programOf = [];
@@ -70,7 +88,7 @@ public sealed class WatchEngine : IDisposable
     public event Action<WindowOutcome>? WindowConsidered;
 
     /// <summary>Whether there is nothing left to wait for.</summary>
-    public bool IsOver => !mayWatch || programs.Count == 0 || environment.Now >= Deadline || EveryExpectedProgramHasSettled;
+    public bool IsOver => !mayWatch || programs.Count == 0 || environment.Now >= Deadline || EveryExpectedProgramIsDone;
 
     public bool IsWatching => !IsOver;
 
@@ -78,15 +96,29 @@ public sealed class WatchEngine : IDisposable
     public IReadOnlyList<WatchedProgram> StillAwaited =>
         [.. programs.Where(program => program.IsExpected && !lastActivity.ContainsKey(program.Identity.Key))];
 
-    public WatchState State => new(IsOver, SawTheLogon, [.. StillAwaited.Select(program => program.Name)]);
+    public WatchState State => new(IsOver, SawTheLogon, [.. StillAwaited.Select(program => program.Name)], EndsAt);
 
     private bool SawTheLogon => IsOver && lastLook >= environment.SessionLogonTime + LogonTakes;
 
     private DateTimeOffset Deadline => environment.SessionLogonTime + longestDuration;
 
-    private bool EveryExpectedProgramHasSettled =>
+    /// <summary>
+    /// When it will be over, if nothing else happens: a window that has to be minimized again
+    /// puts it off.
+    /// </summary>
+    private DateTimeOffset EndsAt
+    {
+        get
+        {
+            var ends = programs.Where(program => program.IsExpected).Select(DoneAt).DefaultIfEmpty(Deadline).Max();
+
+            return ends < Deadline ? ends : Deadline;
+        }
+    }
+
+    private bool EveryExpectedProgramIsDone =>
         programs.Any(program => program.IsExpected)
-        && programs.All(program => !program.IsExpected || HasSettled(program));
+        && programs.All(program => !program.IsExpected || IsDone(program));
 
     /// <summary>Looks at every window there is. To be called often while the watch lasts.</summary>
     public void TimeAdvanced()
@@ -108,6 +140,8 @@ public sealed class WatchEngine : IDisposable
         {
             Consider(window);
         }
+
+        settled.UnionWith(programs.Where(HasSettled).Select(program => program.Identity.Key));
     }
 
     /// <summary>What is watched, or for how long, has changed. What was done stays done.</summary>
@@ -157,16 +191,17 @@ public sealed class WatchEngine : IDisposable
 
         var isNew = !attempts.Knows(window.Handle);
 
-        if (isNew && HasSettled(program))
+        if (isNew && (settled.Contains(program.Identity.Key) || HasSettled(program)))
         {
             return MinimizeOutcome.OpenedLater;
         }
 
         programOf[window.Handle] = program.Identity.Key;
 
-        var outcome = attempts.Attempt(window);
+        var outcome = attempts.Attempt(window, program.WantsMaximized(window));
+        var isFirstRealOne = !window.IsPlaceholder && opened.Add(program.Identity.Key);
 
-        if (isNew || outcome == MinimizeOutcome.Minimized)
+        if (isNew || isFirstRealOne || outcome == MinimizeOutcome.Minimized)
         {
             lastActivity[program.Identity.Key] = environment.Now;
         }
@@ -179,10 +214,20 @@ public sealed class WatchEngine : IDisposable
     /// came of the last command is still to be seen.
     /// </remarks>
     private bool HasSettled(WatchedProgram program) =>
-        lastActivity.TryGetValue(program.Identity.Key, out var last)
+        opened.Contains(program.Identity.Key)
+        && lastActivity.TryGetValue(program.Identity.Key, out var last)
         && environment.Now - last >= SettlesAfter
         && !programOf.Any(window => attempts.AwaitsAnswerFrom(window.Key)
             && window.Value.Equals(program.Identity.Key, StringComparison.OrdinalIgnoreCase));
+
+    private bool IsDone(WatchedProgram program) =>
+        HasSettled(program) && environment.Now >= DoneAt(program);
+
+    /// <remarks>One still loading has nothing but the longest duration to put an end to it.</remarks>
+    private DateTimeOffset DoneAt(WatchedProgram program) =>
+        opened.Contains(program.Identity.Key) && lastActivity.TryGetValue(program.Identity.Key, out var last)
+            ? last + KeptDownFor
+            : Deadline;
 
     /// <summary>
     /// Being told about every window that opens has a cost for the whole machine, and it is

@@ -4,7 +4,7 @@ A small Windows application that minimizes the windows of the programs that star
 
 Tick them once in StartupMinimizer so, at every sign-in, it minimizes their windows as they open, then closes itself.
 
-![StartupMinimizer settings: the programs that start with Windows, where they are started from, whether they can be minimized and what their windows are doing right now](docs/screenshots/main-window.png)
+![StartupMinimizer settings: the programs that start with Windows, which ones are forced to full screen, where they are started from, whether they can be minimized and what their windows are doing right now](docs/screenshots/main-window.png)
 
 ## Features
 
@@ -15,8 +15,10 @@ Tick them once in StartupMinimizer so, at every sign-in, it minimizes their wind
 - **Insists when needed**: splash screens, programs that are slow to load and windows that
   come back up by themselves while starting are all handled. A window you open yourself is
   left alone.
+- **Full screen when you need them**: the windows it minimizes open maximized when you bring them
+  back, even for programs that forget to. You can turn it off for each program.
 - **Gone when done**: it leaves and unload as soon as all the chosen programs have started, usually
-  about a minute after sign-in. Nothing stays running in the background.
+  two or three minutes after sign-in. Nothing stays running in the background.
 - **Shows only what matters**: programs that only live in the notification area, services,
   disabled entries and programs that no longer exist are hidden. The search finds them all
   the same.

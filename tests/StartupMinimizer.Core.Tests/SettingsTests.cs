@@ -23,7 +23,7 @@ public class SettingsTests
             [
                 new ProgramRule("Chat", ChatIdentity, "UserStartupFolder:Chat"),
                 new ProgramRule("Mail", new ProgramIdentity.WebApp("kmhopmchchfpfdcdjodmpfaaphdclmlj"), null, IsEnabled: false),
-                new ProgramRule("Drive", new ProgramIdentity.Desktop(@"C:\Drive\*\drive.exe"), "UserRunKey:Drive"),
+                new ProgramRule("Drive", new ProgramIdentity.Desktop(@"C:\Drive\*\drive.exe"), "UserRunKey:Drive", OpensMaximized: false),
                 new ProgramRule("Teams", new ProgramIdentity.Packaged("MSTeams_8wekyb3d8bbwe", null), null),
             ],
             KnownEntries = ["UserRunKey:Drive"],
@@ -51,6 +51,9 @@ public class SettingsTests
             """{"longestWatchSeconds":5,"rules":[{"name":"x","identity":"what?","enabled":true},{"name":"y","identity":"path:C:\\y.exe","enabled":true}]}""")!;
 
         Assert.Equal("y", Assert.Single(read.Rules).Name);
+
+        // Not written by the first version: it is on until somebody turns it off.
+        Assert.True(read.Rules[0].OpensMaximized);
         Assert.Equal(Settings.ShortestSeconds, read.LongestWatchSeconds);
     }
 

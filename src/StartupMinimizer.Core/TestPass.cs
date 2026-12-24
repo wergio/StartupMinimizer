@@ -24,7 +24,8 @@ public sealed record TestPass(int Asked, int Elevated, int AlreadyMinimized)
 
         foreach (var window in recognized[false])
         {
-            environment.Minimize(window.Handle);
+            // The first that recognizes it, as in a watch.
+            environment.Minimize(window.Handle, programs.First(program => program.Identity.Matches(window.Identity)).WantsMaximized(window));
             elevated += environment.IsElevated(window.Handle) ? 1 : 0;
         }
 

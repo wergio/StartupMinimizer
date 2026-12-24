@@ -46,9 +46,9 @@ internal sealed class MinimizeAttempts(IWindowsEnvironment environment)
     /// <summary>Forgets about the answers of windows that are no longer there to give one.</summary>
     public void StopAwaitingAllBut(IEnumerable<WindowHandle> windows) => awaited.IntersectWith(windows);
 
-    public MinimizeOutcome Attempt(ObservedWindow window)
+    public MinimizeOutcome Attempt(ObservedWindow window, bool opensMaximized)
     {
-        var outcome = Judge(window);
+        var outcome = Judge(window, opensMaximized);
 
         if (outcome == MinimizeOutcome.Minimized)
         {
@@ -67,7 +67,7 @@ internal sealed class MinimizeAttempts(IWindowsEnvironment environment)
         && records[window.Handle] is { IsTheUsers: false, Count: > 0 } record
         && environment.Now - record.Last < Between;
 
-    private MinimizeOutcome Judge(ObservedWindow window)
+    private MinimizeOutcome Judge(ObservedWindow window, bool opensMaximized)
     {
         var now = environment.Now;
 
@@ -76,7 +76,7 @@ internal sealed class MinimizeAttempts(IWindowsEnvironment environment)
             record = new Record(First: now, Last: now, Count: 0, WentDown: window.IsMinimized, IsTheUsers: false);
             records[window.Handle] = record;
 
-            return window.IsMinimized ? MinimizeOutcome.AlreadyMinimized : Ask(window.Handle, record);
+            return window.IsMinimized ? MinimizeOutcome.AlreadyMinimized : Ask(window.Handle, record, opensMaximized);
         }
 
         if (window.IsMinimized)
@@ -105,12 +105,12 @@ internal sealed class MinimizeAttempts(IWindowsEnvironment environment)
 
         if (record.WentDown)
         {
-            return record.Count < MostAttempts ? Ask(window.Handle, record) : MinimizeOutcome.AlreadyHandled;
+            return record.Count < MostAttempts ? Ask(window.Handle, record, opensMaximized) : MinimizeOutcome.AlreadyHandled;
         }
 
         if (record.Count < FewestAttempts)
         {
-            return Ask(window.Handle, record);
+            return Ask(window.Handle, record, opensMaximized);
         }
 
         // Asking again changes nothing when the reason is a matter of rights.
@@ -120,13 +120,13 @@ internal sealed class MinimizeAttempts(IWindowsEnvironment environment)
         }
 
         return record.Count < MostAttempts && now - record.First <= WaitsForTheFirstTime
-            ? Ask(window.Handle, record)
+            ? Ask(window.Handle, record, opensMaximized)
             : MinimizeOutcome.Refused;
     }
 
-    private MinimizeOutcome Ask(WindowHandle window, Record record)
+    private MinimizeOutcome Ask(WindowHandle window, Record record, bool opensMaximized)
     {
-        environment.Minimize(window);
+        environment.Minimize(window, opensMaximized);
         records[window] = record with { Count = record.Count + 1, Last = environment.Now };
 
         return MinimizeOutcome.Minimized;
